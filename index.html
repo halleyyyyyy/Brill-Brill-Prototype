@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="en" data-anim="slide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brill Brill Studio — Desktop Prototype</title>
+<meta name="claude:search" content="A desktop website prototype for a creative studio: a white loading sequence where the B B S logo opens, flickers through a three-colour palette and closes, the first image unfurls from its centre and the links and caption slide in; then a horizontal image slideshow with arrow cursors, a details panel, information and index drawers that push the page aside, and case-study pages. Each load picks a new accessible three-colour palette, one colour per link group, and ants crawl in if you leave the page for a while.">
+<style>
+@font-face{font-family:"Mercator";src:url("fonts/MercatorSTTrial-Regular.otf") format("opentype");font-weight:400;font-style:normal}
+@font-face{font-family:"Mercator";src:url("fonts/MercatorSTTrial-Italic.otf") format("opentype");font-weight:400;font-style:italic}
+:root{--navw:110px;--out:cubic-bezier(.45,0,.1,1);--dur:.6s;--push:var(--dur);--slide:var(--dur);--ease:cubic-bezier(.65,0,.25,1);--bar:26px;--top:26px}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:#fff;color:#000}
+body{font-family:"Mercator",Helvetica,Arial,sans-serif;font-size:14px;line-height:1.1;letter-spacing:-.02em;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;letter-spacing:inherit;cursor:pointer;text-align:left}
+img{display:block;user-select:none;-webkit-user-drag:none}
+[data-g]{transition:none}
+/* hover: each letter lights up on its own in the palette (1st, 2nd, 3rd colour, repeating),
+   snaps on instantly and fades back to black over 1s once the pointer leaves it */
+.h{transition:color 1s}
+@media (hover:hover){.h:hover{color:var(--hc)!important;transition:color 0s}}
+body.details #ptitle .h:hover{color:inherit!important}
+#logo .c{transition:none}
+body.details #barrow{cursor:default}
+body.details #barrow .r>[data-g]{cursor:pointer}
+#nav [data-g]{transition:transform var(--dur) var(--out),opacity var(--dur) ease}
+#nav #indexBtn{transition-delay:0s,.08s}
+#bar{transition:width var(--slide) var(--out)}
+/* arrow links: the arrow nudges along its direction on hover */
+.cs .arr,.back .arr{transition:transform .35s var(--out)}
+.cs:hover .arr{transform:translateX(4px)}
+.back:hover .arr{transform:translateX(-4px)}
+
+/* ---------- TYPING VARIANT (html[data-anim=type]) ----------
+   the logo, the Close labels and the landing text type out instead of sliding;
+   the case study, details and information page still slide */
+html[data-anim=type] #logo .xt,html[data-anim=type] #logo.open .xt{transform:none!important;transition:none!important}
+html[data-anim=type] .mk{width:auto!important;transition:none!important}
+html[data-anim=type] .mt{transform:none!important;transition:none!important}
+html[data-anim=type] body.hide-links .navlink{transform:none}
+html[data-anim=type] body.hide-bar #ptitle,html[data-anim=type] body.hide-bar #barrow .r{transform:none}
+.tz{visibility:hidden}
+.tp{display:none}
+
+/* ---------- NAV ---------- */
+#nav{position:fixed;left:0;top:0;z-index:50}
+#logo{display:block;height:23px;line-height:26px;overflow:visible;padding:0 8px;font-size:14px;letter-spacing:0;white-space:pre;width:var(--navw)}
+/* "Close" fades letter by letter as it slides. The fade runs opposite to the slide: in, the letter
+   nearest the word lights first and the C (still crossing the mask edge) last; out, the C fades first
+   as it is the first to leave. No letter is ever opaque while it is being cut by the mask. */
+.pfx .pl{opacity:0;transition:opacity .22s ease calc(var(--k)*18ms)}
+.navlink.on .pfx .pl,#show.details #barrow .r .pfx .pl{opacity:1;transition:opacity .4s ease calc(.15s + var(--kr)*40ms)}
+/* logo opens like the Carpool wordmark: the space after each capital opens (the capitals move apart),
+   and the letters fade in left to right with a small stagger. Closing: letters fade out right to left,
+   then the capitals close back up to B B S. --wd staggers the words on load. */
+#logo .x{display:inline-block;vertical-align:top;width:var(--xw)}  /* B B S keeps its wide spacing: the capitals never move */
+#logo .xt{display:inline-block}
+#logo .x .c{opacity:0;transition:opacity .22s ease calc(var(--kr)*18ms)}
+#logo.open .x .c{opacity:1;transition:opacity .4s ease calc(var(--wd,0ms) + .12s + var(--k)*28ms)}
+
+.navlink{display:block;padding:.5px 8px 0;height:20px;line-height:16px;white-space:nowrap}
+.mk{display:inline-block;overflow:hidden;white-space:nowrap;vertical-align:bottom;width:var(--w0,auto);transition:width var(--dur) var(--out)}
+.mt{display:inline-block;transform:translateX(calc(var(--w0,0px) - var(--w1,0px)));transition:transform var(--dur) var(--out)}
+.navlink.on .mk,#show.details #barrow .r .mk{width:var(--w1,auto)}
+.navlink.on .mt,#show.details #barrow .r .mt{transform:none}
+
+/* ---------- SLIDESHOW ---------- */
+#show{position:fixed;inset:0;z-index:1;--fd:var(--dur);transition:opacity .35s var(--fd)}
+/* at rest in the case study the slide is folded to the centreline; the push itself is driven by trackPush() */
+body.case #frame{clip-path:inset(0 51% 0 51%)}
+body.case #ptitle{transform:translateX(-110%);opacity:0}
+body.case #barrow .r{transform:translateX(110%);opacity:0}
+#details{transition:opacity var(--dur) var(--out)}
+body.case #details{opacity:0}
+body.case #show{pointer-events:none}
+#stage{position:absolute;left:0;right:0;top:0;transition:transform var(--slide) var(--out)}
+#frame{position:absolute;top:var(--top);left:50%;transform:translateX(-50%);overflow:hidden}
+#strip{position:absolute;left:0;top:0;height:100%;display:flex;transition:transform var(--slide) var(--out);will-change:transform}
+.slide{height:100%;flex:none;display:flex;overflow:hidden}
+.slide img{height:100%;width:auto;object-fit:cover}
+.slide.stack{flex-direction:column}
+.slide.stack img{height:50%;width:100%}
+#bar{position:absolute;left:50%;transform:translateX(-50%);background:#fff}
+#barrow{display:flex;justify-content:space-between;align-items:center;width:100%;height:var(--bar);padding-top:1px}
+#barrow .r{display:flex;gap:16px}
+#details{padding:22px 0 0;display:flex;flex-direction:column;gap:30px}
+#details .desc{max-width:100%}
+#details .meta{display:flex;gap:16px}
+.cs{display:inline-flex;gap:5px;white-space:nowrap;align-items:center;height:var(--bar);padding-top:1px;align-self:flex-start}
+.arr{display:inline-block;width:10px;height:8px}
+
+/* arrow cursor */
+#cursor{position:fixed;left:0;top:0;z-index:60;pointer-events:none;opacity:0;transition:opacity .15s}
+#cursor svg{display:block;transform:translate(-50%,-50%)}
+body.arrowmode,body.arrowmode *{cursor:none!important}
+body.arrowmode #cursor{opacity:1}
+
+/* ---------- INFORMATION ---------- */
+#info{position:fixed;left:0;top:0;width:100vw;height:100vh;transform:translateX(-100vw);visibility:hidden;z-index:5;background:#fff}
+#info .inner{position:absolute;left:8px;top:50%;transform:translateY(-55%);width:480px;display:flex;flex-direction:column;gap:110px}
+#info p+p{margin-top:15px}
+#info .contact{display:flex}
+#info .contact>div{flex:1}
+
+/* ---------- INDEX ---------- */
+#index{--g:var(--navw);--navb:66px;position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:6;background:#fff;overflow-y:auto;transform:translateX(-100vw);visibility:hidden;scrollbar-width:none}
+#index::-webkit-scrollbar{display:none}
+#grid{margin:var(--g);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--g);align-items:start}
+@media (max-width:1200px){#grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.tile{position:relative;display:block;width:100%}
+.tile .lbl{position:absolute;left:0;top:0;white-space:nowrap;opacity:0;transition:opacity .2s}
+.tile .im{transition:transform .35s var(--ease);display:flex}
+.tile .im img{width:100%;height:auto}
+.tile .im.pair img{width:50%}
+.tile .im.stack{flex-direction:column}
+.tile:hover .lbl{opacity:1}
+.tile:hover .im{transform:translateY(19px)}
+
+/* ---------- CASE STUDY ---------- */
+#case{position:fixed;inset:0;z-index:3;pointer-events:none;visibility:hidden;transition:visibility 0s var(--dur);--vd:var(--dur)}
+#case.on{pointer-events:auto;visibility:visible;transition:none;--vd:0s}
+#case .box{transition:transform var(--dur) var(--out),opacity var(--dur) ease}
+#case:not(.on) .box{transform:translate(-100%,-50%);opacity:0}
+#case.on .box{transition:transform var(--dur) var(--out),opacity var(--dur) ease}
+#case.quick .box,#case.quick #cscroll{transition:none!important}
+#cscroll{transition:transform var(--dur) var(--out)}
+#case:not(.on) #cscroll{transform:translateX(50vw)}
+#case.on #cscroll{transition:transform var(--dur) var(--out)}
+#case .box{position:absolute;left:0;top:50%;transform:translateY(-50%);width:min(360px,25vw);background:none;padding:8px 8px 10px;display:flex;flex-direction:column;gap:22px;z-index:2}
+#case .box .meta{display:grid;grid-template-columns:120px 1fr}
+#case .box .back{display:inline-flex;gap:6px;align-items:center;margin-top:8px;color:inherit}
+#cscroll{position:absolute;inset:0;overflow-y:auto;scrollbar-width:none}
+#cscroll::-webkit-scrollbar{display:none}
+#ccol{display:flex;flex-direction:column;align-items:flex-end;padding:50vh 0}
+#ccol.nt img{transition:none!important}
+#ccol img{--a:1.4;display:block;width:min(34vw,calc(55vh * var(--a)));height:auto;aspect-ratio:var(--a);transition:width var(--dur) var(--out);cursor:pointer}
+#ccol img.big{width:min(50vw,calc(80vh * var(--a)))}
+
+/* ---------- INTRO ---------- */
+/* load sequence: logo, then links slide in, then the image opens from its centre */
+.navlink{transition:transform var(--dur) var(--out)}
+#indexBtn{transition-delay:.08s}
+/* landing: words appear exactly like the logo opening, in place, letters fading in left to right */
+.wl{transition:opacity .4s ease calc(.12s + var(--o)*28ms)}
+#indexBtn .wl{transition-delay:calc(.2s + var(--o)*28ms)}
+body.hide-links .navlink .wl,body.hide-bar #ptitle .wl,body.hide-bar #barrow .r .wl{opacity:0}
+#frame{transition:width var(--slide) var(--out),clip-path var(--dur) var(--out);clip-path:inset(0 0 0 0)}
+body.intro #frame{transition:width var(--slide) var(--out),clip-path 1.1s var(--ease)}
+body.hide-image #frame{clip-path:inset(0 50% 0 50%)}
+#barrow{overflow:hidden}
+#ptitle{display:inline-block}
+#ptitle,#barrow .r{transition:transform var(--dur) var(--out),opacity var(--dur) ease}
+
+
+/* ---------- ANTS ---------- */
+#ants{position:fixed;inset:0;pointer-events:none;z-index:80;overflow:hidden}
+.ant{position:absolute;left:0;top:0;width:21px;height:21px;margin:-10.5px 0 0 -10.5px;opacity:0;transition:opacity 1.2s}
+.ant.in{opacity:1}
+.ant img{width:100%;height:100%}
+
+
+/* ================= MOBILE (≤600px) ================= */
+.pm{display:none}
+@media (max-width:600px){
+  /* nav: one row. B B S left, Information + / Index + right; + turns to − when open */
+  #nav{right:0;display:flex;align-items:flex-start;height:26px;transition:background-color .2s}
+  body.case #nav,body.idx #nav{background:#fff}   /* content scrolls under the nav on the index and case study */
+  #logo{margin-right:auto}
+  .navlink{height:23px;line-height:26px;padding:0 8px 0 12px}
+  #infoBtn{padding-left:8px}
+  .pfx{display:none}
+  .mk{width:auto!important}
+  .mt{transform:none!important}
+  .pm{display:inline-block;width:.75em;margin-left:5px;text-align:right}
+  .pm::before{content:"+"}
+  .navlink.on .pm::before,#show.details #ppm::before{content:"\2212"}
+  .pm{transition:opacity .4s ease .3s}
+  body.hide-links .navlink .pm,body.hide-bar #ppm{opacity:0}
+  #cursor{display:none}
+  body.arrowmode,body.arrowmode *{cursor:auto!important}
+
+  /* slideshow: each image fills the width, its height follows the photo, sitting on the bar at the bottom */
+  #frame{left:0;transform:none;width:100vw!important;clip-path:none!important;
+    transition:height var(--slide) var(--out),top var(--slide) var(--out),transform 1.1s var(--out)!important}
+  body.hide-image #frame{transform:translateY(100vh)}   /* load: the slideshow rises from the bottom */
+  #strip{align-items:flex-end}
+  .slide{height:auto}
+  #bar{left:0;transform:none;width:100vw!important;padding:0 8px}
+  #barrow .r{display:contents}
+  #count{order:-1;margin-right:auto}
+  #barrow .r>[data-g]{display:none}
+  #details{padding:22px 0 10px;gap:26px}
+  #details .meta{gap:0}
+  #details .meta>div{flex:1}
+
+  /* information: text in the middle, contact at the bottom */
+  #info .inner{left:8px;right:8px;top:26px;bottom:8px;width:auto;transform:none;gap:0;justify-content:space-between}
+  #info .inner>div:first-child{margin:auto 0}
+  #info .contact{flex-direction:column;gap:15px}
+
+  /* index: 3 columns */
+  #index{--g:24px}
+  /* first row 24px below the bottom of the B B S letters (their baseline sits 18px from the top) */
+  #grid{margin:calc(18px + var(--g)) var(--g) var(--g);grid-template-columns:repeat(3,minmax(0,1fr))}
+  .tile .lbl{display:none}
+  .tile:hover .im{transform:none}
+
+  /* case study: the whole slideshow is pushed up and off as the case study comes up from below.
+     The text stays fixed at the top; the photos scroll up over it. */
+  #stage{transition:transform var(--slide) var(--out),translate var(--dur) var(--out)}
+  body.case #stage{translate:0 -100vh}
+  #case .box{top:0;bottom:auto;transform:none!important;opacity:1!important;width:auto;left:0;right:0;padding:40px 8px 14px;gap:20px;z-index:0;
+    transition:translate var(--dur) var(--out)!important}
+  #case:not(.on) .box{translate:0 100vh}
+  #case .box .meta{grid-template-columns:1fr 1fr}
+  #cscroll{transform:none;z-index:1}
+  #case:not(.on) #cscroll{transform:translateY(100vh)}
+  #case.on #cscroll,#case:not(.on) #cscroll{transition:transform var(--dur) var(--out)}
+  #ccol{padding:var(--boxh,60vh) 0 0;align-items:stretch}
+  #ccol img,#ccol img.big{width:100vw!important;cursor:default}
+  #ccol img:not([data-c="1"]){display:none}   /* one copy only: a plain page, no loop */
+}
+</style>
+</head>
+<body class="intro hide-links hide-image hide-bar">
+
+<!-- NAV -->
+<nav id="nav">
+  <button id="logo" data-g="logo" aria-label="Brill Brill Studio"><span class="w"><span class="c">B</span><span class="x"><span class="c">r</span><span class="c">i</span><span class="c">l</span><span class="c">l</span></span></span> <span class="w"><span class="c">B</span><span class="x"><span class="c">r</span><span class="c">i</span><span class="c">l</span><span class="c">l</span></span></span> <span class="w"><span class="c">S</span><span class="x"><span class="c">t</span><span class="c">u</span><span class="c">d</span><span class="c">i</span><span class="c">o</span></span></span></button>
+  <button class="navlink" data-g="info" id="infoBtn"><span class="mk"><span class="mt">Close&nbsp;Information</span></span><span class="pm"></span></button>
+  <button class="navlink" data-g="index" id="indexBtn"><span class="mk"><span class="mt">Close&nbsp;Index</span></span><span class="pm"></span></button>
+</nav>
+
+<!-- INFORMATION DRAWER -->
+<section id="info" aria-label="Information">
+  <div class="inner">
+    <div>
+      <p>Brill Brill Studio, is a New York based creative agency founded by Jen Brill, known for its unique and innovative partnerships with some of the art and fashion industries’ most prominent names. The studio is recognized for its keen understanding of cultural trends and currents, with a talent for authentically cultivating cross-disciplinary synergy.</p>
+      <p>The studio’s work has extended across a variety of sectors and a multitude of mediums including a 360 approach to executions of strategy, campaign, experiential, identity, branding, and packaging.</p>
+    </div>
+    <div class="contact">
+      <div>611 Broadway Suite 820<br>New York, NY 10012</div>
+      <div><a data-g="info" href="mailto:studio@brillbrillstudio.com" style="color:inherit;text-decoration:none">studio@brillbrillstudio.com</a><br>212-321-0203</div>
+    </div>
+  </div>
+</section>
+
+<!-- SLIDESHOW -->
+<main id="show">
+  <div id="stage">
+    <div id="frame"><div id="strip"></div></div>
+    <div id="bar">
+      <button id="barrow"><span data-g="index" id="ptitle">Devon Heaven</span><span class="pm" id="ppm"></span><span class="r"><span id="count">01 / 30</span><span data-g="index"><span class="mk"><span class="mt">Close&nbsp;Details</span></span></span></span></button>
+      <div id="details">
+        <p class="desc">Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.</p>
+        <div class="meta"><div>Client<br>Year<br>Collaborators</div><div><span id="dclient">Hommegirls</span><br>2026<br>Jane Doe, Jane Doe, Jane Doe</div></div>
+        <button class="cs" data-g="index" id="csBtn"><span>Full Case Study</span> <svg class="arr" viewBox="0 0 10 8"><path d="M0 4h9M6 1l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1"/></svg></button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div id="cursor"><svg width="16" height="12" viewBox="0 0 16 12"><path id="cpath" d="M1 6h14M10 1l5 5-5 5" fill="none" stroke="#000" stroke-width="1.2"/></svg></div>
+
+<!-- INDEX -->
+<section id="index" aria-label="Index"><div id="grid"></div></section>
+
+<!-- CASE STUDY -->
+<section id="case" aria-label="Case study">
+  <div id="cscroll"><div id="ccol"></div></div>
+  <div class="box">
+    <div id="ctitle">Devon Heaven</div>
+    <p>Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.</p>
+    <div class="meta"><div>Client<br>Year<br>Collaborators</div><div>Hommegirls<br>2026<br>Jane Doe<br>Jane Doe<br>Jane Doe</div></div>
+    <button class="back" data-g="index" id="backBtn"><svg class="arr" viewBox="0 0 10 8"><path d="M10 4H1M4 1L1 4l3 3" fill="none" stroke="currentColor" stroke-width="1"/></svg><span>Back to all projects</span></button>
+  </div>
+</section>
+
+<div id="ants"></div>
+
+
+
+<script>
+/* ================= DATA ================= */
+// Nine clearly different palettes from the design hues (pink, lavender, sky, coral, mint, gold, teal, peach, lime),
+// each colour deepened just enough to read at 4.5:1 or better on white (WCAG AA). Every palette leads with a different colour.
+const PALETTES=[
+ ["#D4177A","#0F7C7C","#9A6A00"],
+ ["#6650B8","#C9402E","#1E7A55"],
+ ["#1F6E9E","#C93A5A","#4F7A12"],
+ ["#C9402E","#3D64A8","#6E7A1F"],
+ ["#1E7A55","#D4177A","#6650B8"],
+ ["#9A6A00","#1F6E9E","#C93A5A"],
+ ["#0F7C7C","#B0551F","#6650B8"],
+ ["#C93A5A","#4F7A12","#3D64A8"],
+ ["#3D64A8","#9A6A00","#D4177A"]
+];
+// New palette every page load (never the same one twice in a row)
+let pi=Math.floor(Math.random()*PALETTES.length);
+try{const last=+sessionStorage.getItem('bbs-pal');if(pi===last)pi=(pi+1)%PALETTES.length;sessionStorage.setItem('bbs-pal',pi)}catch(e){}
+const PAL=PALETTES[pi];
+// each link group gets one colour from this load's palette
+document.documentElement.style.setProperty('--c-logo',PAL[0]);
+document.documentElement.style.setProperty('--c-info',PAL[1]);
+document.documentElement.style.setProperty('--c-index',PAL[2]);
+
+const I=id=>`img/${id}.jpg`;
+// 30 projects, in index order. type: single | pair (side by side) | stack (top/bottom)
+const P=[
+ ["Devon Heaven","single",["33acdc13f68ea700"],"Hommegirls"],
+ ["Chanel x HommeGirls","single",["00c08de528e18b75"],"Chanel"],
+ ["HommeGirls Volume 6","single",["cd6e8f0adba65d37"],"Hommegirls"],
+ ["Project Title","pair",["33a4b93f324c1012","89c2c60e5285d389"]],
+ ["Project Title","single",["5581633dbe0b30ae"]],
+ ["Project Title","single",["99a8714248bd8927"]],
+ ["Project Title","stack",["30634b05ac928071","566c48115f67d1b4"]],
+ ["Project Title","single",["dfae87a667ff2c3c"]],
+ ["Project Title","single",["047f32ef3c848af6"]],
+ ["Project Title","single",["fe54c48d9dc9b942"]],
+ ["Project Title","single",["99bb9c0c19aee195"]],
+ ["Project Title","single",["f46210e709b54407"]],
+ ["Project Title","single",["b7b940dbc7e8fa8f"]],
+ ["Project Title","single",["99329dd5edd41ea8"]],
+ ["Project Title","single",["32cc33f02ba2b143"]],
+ ["Project Title","single",["3469245ab6d84996"]],
+ ["Project Title","single",["c210fd8b63312dee"]],
+ ["Project Title","single",["fea4a8637716d644"]],
+ ["Project Title","single",["c5794fab9a1e786e"]],
+ ["Project Title","single",["931d9c2d0232652e"]],
+ ["Project Title","single",["09e064ed9009d559"]],
+ ["Project Title","single",["63199c23acf1747b"]],
+ ["Project Title","single",["65c2c3e36f9f545b"]],
+ ["Project Title","single",["60fa685f6d4b42c9"]],
+ ["Project Title","single",["ac55e722a9d27e8a"]],
+ ["Project Title","single",["f3f1f0eae7590690"]],
+ ["Project Title","single",["0676c861dbd10e72"]],
+ ["Project Title","single",["746b3d1a4e969ee5"]],
+ ["Project Title","single",["f1a4f9a26ec5acca"]],
+ ["Project Title","single",["ab91267e1017f2d0"]]
+].map(([t,type,imgs,client],i)=>({title:t==="Project Title"?`Project Title ${String(i+1).padStart(2,"0")}`:t,type,imgs,client:client||"Client Name",case:i===0}));
+const N=P.length;
+
+/* logo: B B S expands to Brill Brill Studio on hover */
+const logo=document.getElementById('logo');
+let loading=true;
+// measure each "Close X" label: --w1 full phrase, --w0 the word alone
+function measureMasks(){document.querySelectorAll('.mk').forEach(m=>{const t=m.firstElementChild,full=t.textContent,word=full.replace(/^Close\s+/,'');
+  m.style.setProperty('--w1','auto');m.style.setProperty('--w0','auto');const pr=document.createElement('span');pr.style.cssText='position:absolute;visibility:hidden;white-space:nowrap';
+  pr.textContent=full;m.parentNode.append(pr);const w1=pr.getBoundingClientRect().width;pr.textContent=word;const w0=pr.getBoundingClientRect().width;pr.remove();
+  m.style.setProperty('--w1',Math.ceil(w1)+'px');m.style.setProperty('--w0',Math.ceil(w0)+'px')})}
+measureMasks();document.fonts&&document.fonts.ready.then(measureMasks);
+logo.querySelectorAll('.x').forEach(x=>{const t=document.createElement('span');t.className='xt';t.append(...x.childNodes);x.append(t)});
+{const tails=[...logo.querySelectorAll('.x .c')];tails.forEach((c,k)=>{c.style.setProperty('--k',k);c.style.setProperty('--kr',tails.length-1-k)})}
+function measureLogo(){logo.querySelectorAll('.x').forEach(x=>x.style.setProperty('--xw',x.firstElementChild.scrollWidth+'px'))}
+// nav width = left margin + full "Brill Brill Studio" + the same margin again; the index spacing uses it
+function measureNav(){
+  // the words keep their full layout width even when closed, so this is the same open or closed
+  // (+2px after the text, for optical balance against the left margin)
+  const pad=parseFloat(getComputedStyle(logo).paddingLeft),ws=logo.querySelectorAll(".w");
+  const text=ws[ws.length-1].getBoundingClientRect().right-ws[0].getBoundingClientRect().left;
+  document.documentElement.style.setProperty("--navw",Math.round(text+2*pad+2)+"px")}
+measureLogo();measureNav();document.fonts&&document.fonts.ready.then(()=>{measureLogo();measureNav()});
+const HC=['var(--c-logo)','var(--c-info)','var(--c-index)'];
+function letters(el){
+  const tw=document.createTreeWalker(el,NodeFilter.SHOW_TEXT),nodes=[];while(tw.nextNode())nodes.push(tw.currentNode);
+  let i=0;nodes.forEach(n=>{const frag=document.createDocumentFragment();
+    for(const ch of n.nodeValue){if(/\s/.test(ch)&&ch!=='\u00a0'){frag.append(ch);continue}
+      if(ch==='\u00a0'){frag.append(ch);continue}
+      const sp=document.createElement('span');sp.className='h';sp.textContent=ch;sp.style.setProperty('--hc',HC[i++%3]);frag.append(sp)}
+    n.replaceWith(frag)});
+}
+document.querySelectorAll('[data-g]').forEach(letters);
+if(document.documentElement.dataset.anim!=='type')document.querySelectorAll('.mt').forEach(mt=>{const p=document.createElement('span');p.className='pfx';p.append(...[...mt.childNodes].slice(0,6));mt.prepend(p);
+  const ls=[...p.querySelectorAll('.h')];ls.forEach((h,k)=>{const w=document.createElement('span');w.className='pl';w.style.setProperty('--k',k);w.style.setProperty('--kr',ls.length-1-k);h.replaceWith(w);w.append(h)})});
+/* ---- typing variant: letters appear (or delete from the end) one by one, each run lasting
+   the same time as a slide, so labels still land with the page push ---- */
+const TYPING=document.documentElement.dataset.anim==='type';
+const typeRuns=new Map(),TYPE_DUR=350; // ms per word: quicker than a slide, on the same curve
+function typeRun(key,groups,on,cls,instant){
+  cancelAnimationFrame(typeRuns.get(key));
+  const set=(g,n)=>g.forEach((u,i)=>u.classList.toggle(cls,on?i>=n:i>=g.length-n));
+  if(instant){groups.forEach(g=>set(g,g.length));return}
+  // continue from what is showing now, so a quick in/out reverses mid-word
+  const start=groups.map(g=>{const vis=g.filter(u=>!u.classList.contains(cls)).length;return on?vis:g.length-vis});
+  const dur=TYPE_DUR,t0=performance.now();
+  const tick=now=>{const r=Math.min(1,(now-t0)/dur),p=EASE(r);
+    groups.forEach((g,k)=>set(g,Math.round(start[k]+(g.length-start[k])*p)));
+    if(r<1)typeRuns.set(key,requestAnimationFrame(tick))};
+  typeRuns.set(key,requestAnimationFrame(tick));
+}
+function initTyping(){
+  const units=el=>[...el.querySelectorAll('.h,.t')];
+  // Close labels: the prefix ("Close ") becomes its own run of units
+  const masks=[...document.querySelectorAll('.mk')].map(m=>{
+    const mt=m.querySelector('.mt');[...mt.childNodes].forEach(n=>{if(n.nodeType===3&&n.nodeValue){const sp=document.createElement('span');sp.className='t';sp.textContent=n.nodeValue;n.replaceWith(sp)}});
+    const all=units(mt),pre=all.slice(0,6),word=all.slice(6);return {m,pre,word}});
+  const xts=[...logo.querySelectorAll('.xt')].map(units);
+  const cnt=document.getElementById('count'),pt=document.getElementById('ptitle');
+  const wrapCount=()=>{if([...cnt.childNodes].some(n=>n.nodeType===3))cnt.innerHTML=[...cnt.textContent].map(c=>'<span class="t">'+c+'</span>').join('')};wrapCount();
+  const links=[infoBtn,indexBtn].map(b=>masks.find(k=>b.contains(k.m)).word);
+  const title=()=>units(document.getElementById('ptitle'));
+  const right=()=>[...units(cnt),...masks.find(k=>k.m.closest('#barrow')).word];
+  const state={};
+  const apply=instant=>{
+    const b=document.body.classList,want={
+      logo:logo.classList.contains('open'),
+      links:!b.contains('hide-links'),
+      bar:!b.contains('hide-bar')};
+    masks.forEach((k,i)=>want['pre'+i]=k.m.matches('.navlink.on .mk,#show.details #barrow .r .mk'));
+    for(const key in want){if(state[key]===want[key]&&!instant)continue;state[key]=want[key];const on=want[key];
+      if(key==='logo')typeRun(key,xts,on,'tz',instant);
+      else if(key==='links')typeRun(key,links,on,'tz',instant);
+      else if(key==='bar'){typeRun('t',[title()],on,'tz',instant);typeRun('r',[right()],on,'tz',instant)}
+      else typeRun(key,[masks[+key.slice(3)].pre],on,'tp',instant)}
+  };
+  apply(true);
+  // the title and counter are rewritten on every slide change: keep new letters hidden until the bar types in
+  new MutationObserver(()=>{wrapCount();if(!state.bar)[...title(),...right()].forEach(u=>u.classList.add('tz'))}).observe(pt.parentNode,{childList:true,subtree:true});
+  const mo=new MutationObserver(()=>apply(false));
+  [document.body,logo,infoBtn,indexBtn,show].forEach(el=>mo.observe(el,{attributes:true,attributeFilter:['class']}));
+}
+function typeLogo(on){logo.classList.toggle('open',on)}
+logo.addEventListener('mouseenter',()=>{if(!loading&&!MOB())typeLogo(true)});
+logo.addEventListener('mouseleave',()=>{if(!loading&&!MOB())typeLogo(false)});
+logo.addEventListener('click',()=>{closeAll();go(0)});
+
+/* ================= SLIDESHOW ================= */
+const strip=document.getElementById('strip'),frame=document.getElementById('frame'),bar=document.getElementById('bar'),stage=document.getElementById('stage'),show=document.getElementById('show');
+P.forEach((p,i)=>{
+  const s=document.createElement('div');s.className='slide '+p.type;s.dataset.i=i;
+  p.imgs.forEach(id=>{const im=new Image();im.src=I(id);im.alt=p.title;im.decoding='async';im.onload=layout;s.append(im)});
+  strip.append(s);
+});
+// copies before and after, so 30 → 01 (and back) is a single step instead of a rewind
+{const orig=[...strip.children];strip.prepend(...orig.map(n=>n.cloneNode(true)));strip.append(...orig.map(n=>n.cloneNode(true)));
+ strip.querySelectorAll('img').forEach(im=>im.onload=layout)}
+let cur=0,pos=N,H=0,FW=0,wrapT;
+const MOB=()=>matchMedia('(max-width:600px)').matches,NAVH=26,BARH=26;
+function layoutMobile(){
+  // every photo fills the width; height follows the photo, capped at the space between nav and bar
+  const vw=innerWidth,vh=innerHeight,avail=vh-NAVH-BARH;
+  [...strip.children].forEach(s=>{
+    const imgs=[...s.querySelectorAll('img')],r=imgs.map(im=>im.naturalWidth&&im.naturalHeight?im.naturalWidth/im.naturalHeight:.7);
+    const stack=s.classList.contains('stack');
+    const h=stack?r.reduce((a,x)=>a+vw/x,0):vw/r.reduce((a,x)=>a+x,0),sh=Math.round(Math.min(h,avail)),k=sh/h;
+    imgs.forEach((im,i)=>{if(stack){im.style.width=vw+'px';im.style.height=Math.round(vw/r[i]*k)+'px'}
+      else{im.style.width=Math.round(h*r[i])+'px';im.style.height=sh+'px'}});
+    s.style.width=vw+'px';s.style.height=sh+'px';
+  });
+  bar.style.top=(vh-BARH)+'px';
+  position(false);
+  if(document.body.classList.contains('details'))openDetails(true);
+}
+function layout(){
+  if(MOB())return layoutMobile();
+  [...strip.children].forEach(s=>{s.style.height='';s.querySelectorAll('img').forEach(im=>im.style.height='')});
+  const vw=innerWidth,vh=innerHeight;
+  // Breakpoints (Figma "Break points"):
+  //  > 1200  image sits between the nav columns, full height; up to vw-220 wide (wide photos fill it)
+  // <= 1200  image moves below the stacked nav (66px down) and can use the full width
+  // 1200→800 the top margin grows smoothly until the image block is the bottom 2/3 of the screen
+  let top;
+  if(vw>1200){top=26;FW=vw-220}
+  else{const t=Math.min(1,Math.max(0,(1200-vw)/400));top=Math.round(Math.max(66,66+(vh/3-66)*t));FW=vw}
+  H=vh-top-26;
+  // magazine spreads (800 x 568) must never be cut: the image area is never taller than width x 568/800.
+  // On tall windows the spare height becomes white space above; the image still sits on the bottom bar.
+  const SPREAD=568/800,maxH=Math.floor(FW*SPREAD);
+  const capped=H>maxH;if(capped){top+=H-maxH;H=maxH}
+  frame.style.top=top+"px";frame.style.height=H+"px";
+  bar.style.top=(top+H)+"px";
+  [...strip.children].forEach(s=>{
+    const imgs=[...s.querySelectorAll('img')];
+    if(s.classList.contains('stack')){s.style.width=Math.min(H,FW)+'px';return}
+    let w=0;imgs.forEach(im=>{const r=im.naturalWidth&&im.naturalHeight?im.naturalWidth/im.naturalHeight:.7;const iw=Math.round(H*r);im.style.width=iw+'px';w+=iw});
+    if(w>FW){const k=FW/w;imgs.forEach(im=>im.style.width=Math.floor(parseFloat(im.style.width)*k)+'px');w=FW}
+    // when the spread rule is on, anything within 12% of full width snaps to full width (a slight trim top and bottom)
+    else if(capped&&w>=FW*.88){const k=FW/w;imgs.forEach(im=>im.style.width=Math.round(parseFloat(im.style.width)*k)+'px');w=FW}
+    s.style.width=w+'px';
+  });
+  position(false);
+  if(document.body.classList.contains('details'))openDetails(true);
+}
+function position(anim=true){
+  const s=strip.children[pos];if(!s)return;
+  const x=-s.offsetLeft,w=s.offsetWidth+"px";
+  if(!anim){frame.style.transition=bar.style.transition="none"}
+  frame.style.width=bar.style.width=w;frame.style.setProperty("--fw",w);
+  if(!MOB())bar.style.padding=s.offsetWidth>=innerWidth-1?'0 8px':'';
+  if(MOB()){const h=s.offsetHeight;frame.style.height=h+'px';frame.style.top=(innerHeight-BARH-h)+'px'}
+  if(!anim){strip.style.transition='none';strip.style.transform=`translateX(${x}px)`;strip.offsetWidth;strip.style.transition=frame.style.transition=bar.style.transition=''}
+  else strip.style.transform=`translateX(${x}px)`;
+}
+function go(i){
+  const d=i-cur,t=(i%N+N)%N;
+  pos=Math.abs(d)===1?pos+d:N+t;cur=t;position();
+  clearTimeout(wrapT);wrapT=setTimeout(()=>{if(pos!==N+cur){pos=N+cur;position(false)}},650);
+  if(document.body.classList.contains('details'))setTimeout(()=>openDetails(true),0);
+  const pt=document.getElementById('ptitle');pt.textContent=P[cur].title;letters(pt);
+  csBtn.style.display=P[cur].case?'':'none';
+  document.getElementById('count').textContent=`${String(cur+1).padStart(2,'0')} / ${N}`;
+  document.getElementById('dclient').textContent=P[cur].client;
+}
+addEventListener('resize',layout);
+
+/* details: whole stage pushes up */
+function openDetails(force){
+  const d=document.getElementById('details');
+  const want=force===true||!show.classList.contains('details');
+  show.classList.toggle('details',want);document.body.classList.toggle('details',want);
+  // measure at the bar's target width so the push lands with the slide change
+  let h=0;if(want){const c=d.cloneNode(true);c.style.cssText=`position:absolute;left:0;top:0;visibility:hidden;width:${MOB()?(innerWidth-16)+"px":bar.style.width}`;bar.append(c);h=c.offsetHeight;c.remove()}
+  stage.style.transform=want?`translateY(${-h}px)`:'';
+}
+// with details open only "Close Details" closes them; the title does nothing
+document.getElementById('barrow').addEventListener('click',e=>{if(!MOB()&&show.classList.contains('details')&&!e.target.closest('.r>[data-g]'))return;openDetails()});
+
+/* arrow cursor: left half = previous, right half = next */
+const cursorEl=document.getElementById('cursor'),cpath=document.getElementById('cpath');
+function viewIsShow(){const b=document.body.classList;return !b.contains('info')&&!b.contains('idx')&&!b.contains('case')&&!b.contains('intro')}
+function inZone(e){
+  if(!viewIsShow())return false;
+  if(!e.target.closest||e.target.closest('#nav,#bar,button,a,#index,#case,#info'))return false;
+  const r=frame.getBoundingClientRect();
+  return e.clientY>r.top&&e.clientY<r.bottom;
+}
+// case study: anywhere on the page except links/buttons; top half = up, bottom half = down
+function caseZone(e){return !MOB()&&document.body.classList.contains('case')&&!drawer&&!loading&&e.clientX>innerWidth/3&&!!e.target.closest&&!e.target.closest('#nav,button,a,#index,#info,#case .box')}
+const csvg=cursorEl.querySelector('svg');let rot=null;
+addEventListener('mousemove',e=>{
+  if(MOB()){document.body.classList.remove('arrowmode');return}
+  const z=inZone(e),c=!z&&caseZone(e);document.body.classList.toggle('arrowmode',z||c);
+  cursorEl.style.transform=`translate(${e.clientX}px,${e.clientY}px)`;
+  const r=c?(e.clientY<innerHeight/2?-90:90):(e.clientX<innerWidth/2?180:0);
+  if(r!==rot){rot=r;csvg.style.transform=`translate(-50%,-50%) rotate(${r}deg)`}
+});
+document.addEventListener('mouseleave',()=>document.body.classList.remove('arrowmode'));
+let swiped=0,tx0=0,ty0=0;
+show.addEventListener('touchstart',e=>{const t=e.touches[0];tx0=t.clientX;ty0=t.clientY},{passive:true});
+show.addEventListener('touchend',e=>{const t=e.changedTouches[0],dx=t.clientX-tx0,dy=t.clientY-ty0;
+  if(viewIsShow()&&Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy)*1.2){go(cur+(dx<0?1:-1));swiped=Date.now()}},{passive:true});
+addEventListener('click',e=>{if(Date.now()-swiped<500)return;if(inZone(e)){go(cur+(e.clientX<innerWidth/2?-1:1))}else if(caseZone(e)){stepCase(e.clientY<innerHeight/2?-1:1)}});
+
+/* ================= INFORMATION ================= */
+const infoBtn=document.getElementById('infoBtn'),indexBtn=document.getElementById('indexBtn');
+// Pages: the slideshow (show) or a case study (case). Drawers: info, idx.
+// Opening a drawer slides it in from the left and pushes whatever is on screen
+// (the page, or the other drawer) off to the right.
+const L={show:document.getElementById('show'),case:document.getElementById('case'),info:document.getElementById('info'),idx:document.getElementById('index')};
+let base='show',drawer=null;
+// keeps each layer's delayed hide (--vd): the case study stays visible while it slides out
+function place(el,x,anim){el.style.transition=(anim?'transform var(--push) var(--out),':'')+'opacity .35s var(--fd,0s),visibility 0s var(--vd,0s)';el.style.transform=`translateX(${x})`;if(!anim)el.offsetWidth}
+function sync(){
+  const b=document.body.classList;
+  b.toggle('info',drawer==='info');b.toggle('idx',drawer==='idx');b.toggle('case',base==='case');
+  infoBtn.classList.toggle('on',drawer==='info');indexBtn.classList.toggle('on',drawer==='idx');
+}
+let parkT;
+function openDrawer(d){
+  if(drawer===d)return closeDrawer();
+  const el=L[d],from=drawer?L[drawer]:L[base],prev=drawer?L[drawer]:null;
+  clearTimeout(parkT);
+  el.style.visibility='visible';place(el,'-100vw',false);place(el,'0',true);
+  place(from,'100vw',true);
+  if(prev)parkT=setTimeout(()=>{place(prev,'-100vw',false);prev.style.visibility='hidden'},600);
+  if(d==='idx')el.scrollTop=0;
+  drawer=d;sync();
+}
+function closeDrawer(){
+  if(!drawer)return;
+  const el=L[drawer];clearTimeout(parkT);
+  place(el,'-100vw',true);place(L[base],'0',true);
+  parkT=setTimeout(()=>{el.style.visibility='hidden'},600);
+  drawer=null;sync();
+}
+// switch the page underneath (slideshow <-> case study)
+function toBase(b){
+  if(b===base)return;
+  const old=L[base];base=b;
+  if(b==='case'){L.case.classList.add('on');place(L.case,drawer?'100vw':'0',false)}
+  else{L.case.classList.remove('on');place(L.show,drawer?'100vw':'0',false)}
+  if(old!==L[b]&&old===L.show&&!drawer)place(old,'0',false);
+  sync();trackPush();
+}
+// The image column pushes the slide in from the right. Each frame the slide's right edge sits
+// one red margin left of the column, but never past the site's centreline; its left edge
+// closes toward the centre on the same curve. Reads the column's live position, so the
+// reverse (back to all projects) is exact too.
+let pushRaf=0;
+function trackPush(){
+  cancelAnimationFrame(pushRaf);if(MOB()){frame.style.clipPath='';return}
+  const W=frame.offsetWidth,half=innerWidth/2,t0=performance.now();
+  frame.style.transition='width var(--slide) var(--out)';
+  const tick=now=>{
+    const colX=new DOMMatrix(getComputedStyle(cscroll).transform).m41,e=Math.min(1,Math.max(0,1-colX/half));
+    const r=Math.min(half-colX,W/2),l=W/2*e;
+    frame.style.clipPath=`inset(0 ${Math.max(0,r)}px 0 ${l}px)`;
+    if(now-t0<parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dur'))*1000+80)pushRaf=requestAnimationFrame(tick);
+    else{frame.style.clipPath='';frame.style.transition=''}
+  };
+  pushRaf=requestAnimationFrame(tick);
+}
+function setCase(on){toBase(on?'case':'show')}
+function closeAll(){closeDrawer();toBase('show')}
+infoBtn.addEventListener('click',()=>openDrawer('info'));
+indexBtn.addEventListener('click',()=>openDrawer('idx'));
+
+/* ================= INDEX ================= */
+const grid=document.getElementById('grid');
+P.forEach((p,i)=>{
+  const t=document.createElement('button');t.className='tile';
+  const lbl=document.createElement('span');lbl.className='lbl';lbl.textContent=p.title;letters(lbl);
+  const im=document.createElement('div');im.className='im '+(p.type==='single'?'':p.type);
+  p.imgs.forEach(id=>{const m=new Image();m.src=I(id);m.alt='';m.loading='lazy';im.append(m)});
+  t.append(lbl,im);grid.append(t);
+  t.addEventListener('click',()=>{if(document.body.classList.contains('details'))openDetails();go(i);
+    if(p.case){openCase(true);return}
+    toBase('show');closeDrawer()});
+});
+
+/* ================= CASE STUDY ================= */
+// the homepage Devon Heaven spread opens the case study, then the HOMMEgirls cover and the rest of the story
+const CASE_IMGS=[I("33acdc13f68ea700"),...Array.from({length:18},(_,i)=>`img/dlc/${String(i+1).padStart(2,"0")}.jpg`)];
+const CASE_AR=[1.4085,0.7998,1.4993,0.6680,1.4993,1.4993,0.6680,0.6680,0.6680,1.4993,1.4993,0.6680,0.6680,0.6680,0.6680,1.4993,0.6680,0.6680,0.6680]; // width / height, so the column has its full height before images load
+const ccol=document.getElementById('ccol'),cscroll=document.getElementById('cscroll');
+function buildCase(){
+  ccol.innerHTML='';
+  [0,1,2].forEach(c=>CASE_IMGS.forEach((src,i)=>{const m=new Image();m.src=src;m.alt='';m.dataset.c=c;m.style.setProperty("--a",CASE_AR[i]);ccol.append(m)}));
+  document.getElementById('ctitle').textContent=P[cur].title;
+  cscroll.scrollTop=0;
+}
+let caseReady=false,readyT;
+// JS copy of the site easing (cubic-bezier .45,0,.1,1) so the scroll glide matches the image growth
+const EASE=(()=>{const x1=.45,y1=0,x2=.1,y2=1,B=(t,a,b)=>3*a*t*(1-t)**2+3*b*t*t*(1-t)+t**3;
+  return p=>{if(p<=0)return 0;if(p>=1)return 1;let lo=0,hi=1,t=p;for(let i=0;i<24;i++){t=(lo+hi)/2;if(B(t,x1,x2)<p)lo=t;else hi=t}return B(t,y1,y2)}})();
+const NC=CASE_IMGS.length,DUR=600;let settleT,glide=null,curEl=null;
+const centreY=el=>el.offsetTop+el.offsetHeight/2-innerHeight/2;
+function nearestIdx(){const mid=innerHeight/2;let bi=0,bd=1e9;[...ccol.children].forEach((m,i)=>{const r=m.getBoundingClientRect(),d=Math.abs(r.top+r.height/2-mid);if(d<bd){bd=d;bi=i}});return bi}
+// Grow el and glide it to the centre. The target is re-read every frame while the
+// widths animate, and both use the same duration + easing, so it lands without a jolt.
+function settleTo(el){
+  if(!el)return;curEl=el;cancelAnimationFrame(glide);
+  [...ccol.children].forEach(m=>m.classList.toggle('big',caseReady&&m===el));
+  const y0=cscroll.scrollTop,t0=performance.now();
+  const tick=now=>{const p=Math.min(1,(now-t0)/DUR);cscroll.scrollTop=y0+(centreY(el)-y0)*EASE(p);
+    if(p<1)glide=requestAnimationFrame(tick);else{glide=null;wrapCase()}};
+  glide=requestAnimationFrame(tick);
+}
+// infinite: quietly hop to the same photo in the middle copy
+function wrapCase(){
+  const k=ccol.children,i=[...k].indexOf(curEl),j=i<NC?i+NC:i>=2*NC?i-NC:i;if(i<0||j===i)return;
+  ccol.classList.add('nt');k[i].classList.remove('big');if(caseReady)k[j].classList.add('big');
+  curEl=k[j];cscroll.scrollTop=centreY(k[j]);requestAnimationFrame(()=>ccol.classList.remove('nt'));
+}
+function stepCase(d){const k=ccol.children,i=curEl?[...k].indexOf(curEl):nearestIdx();settleTo(k[i+d])}
+function focusNearest(){if(!glide)settleTo(ccol.children[nearestIdx()])}
+// free scrolling (wheel/trackpad): no resizing mid-scroll; once you stop, glide to the nearest
+cscroll.addEventListener('scroll',()=>{if(glide||MOB())return;clearTimeout(settleT);settleT=setTimeout(focusNearest,140)});
+cscroll.addEventListener('wheel',()=>{if(glide){cancelAnimationFrame(glide);glide=null}},{passive:true});
+// with details open: the image slides back down first, then folds as the panels slide in
+document.getElementById('csBtn').addEventListener('click',e=>{e.stopPropagation();const w=!MOB()&&show.classList.contains('details')?600:0;if(w)openDetails();setTimeout(openCase,w)});
+function openCase(fromIndex){buildCase();
+  // from the index the case study arrives whole with the page push, no inner entrance
+  const cs=document.getElementById('case');if(fromIndex){cs.classList.add('quick');setTimeout(()=>cs.classList.remove('quick'),700)}
+  setCase(true);if(fromIndex)closeDrawer();
+  if(MOB()){clearTimeout(readyT);cancelAnimationFrame(glide);glide=null;caseReady=false;[...ccol.children].forEach(m=>m.classList.remove('big'));placeBox();cscroll.scrollTop=0;return}
+  // box + column slide in with the centre image already at full size
+  clearTimeout(readyT);cancelAnimationFrame(glide);glide=null;caseReady=true;
+  const s0=ccol.children[NC];curEl=s0;ccol.classList.add('nt');s0.classList.add('big');
+  cscroll.scrollTop=centreY(s0);requestAnimationFrame(()=>requestAnimationFrame(()=>ccol.classList.remove('nt')))}
+document.getElementById('backBtn').addEventListener('click',()=>{setCase(false);if(document.body.classList.contains('details'))openDetails()});
+
+// mobile: the text panel scrolls with the photos
+const caseBox=document.querySelector('#case .box');
+function placeBox(){ccol.style.setProperty('--boxh',caseBox.offsetHeight+'px')}
+addEventListener('resize',placeBox);
+// the photos' scroller covers the fixed text: pass taps on its empty top through to the text's links
+cscroll.addEventListener('click',e=>{if(!MOB()||e.target.tagName==='IMG')return;
+  const t=document.elementsFromPoint(e.clientX,e.clientY).find(el=>caseBox.contains(el));const b=t&&t.closest('button,a');if(b)b.click()});
+
+/* mobile tap: the link's letters light up in the palette one after another, a small wave, then fade to black */
+function wave(el){[...el.querySelectorAll('.h')].filter(h=>h.offsetParent&&getComputedStyle(h.closest('.c')||h).opacity!=='0').forEach((h,i)=>setTimeout(()=>{
+  h.style.transition='color 0s';h.style.color='var(--hc)';setTimeout(()=>{h.style.transition=h.style.color=''},140)},i*45))}
+document.addEventListener('click',e=>{if(!MOB()||loading)return;const g=e.target.closest&&e.target.closest('[data-g]');if(g)wave(g)},true);
+
+/* ================= KEYBOARD ================= */
+addEventListener('keydown',e=>{
+  if(loading){finishIntro(true);return}
+  if(e.key==='ArrowRight'&&viewIsShow())go(cur+1);
+  if(e.key==='ArrowLeft'&&viewIsShow())go(cur-1);
+  if((e.key==='ArrowUp'||e.key==='ArrowDown')&&base==='case'&&!drawer){e.preventDefault();stepCase(e.key==='ArrowUp'?-1:1)}
+  if(e.key==='Escape'){closeAll();if(document.body.classList.contains('details'))openDetails()}
+});
+
+if(TYPING)initTyping();
+/* ================= LOADER: logo, links, image ================= */
+// 1 B B S  2 pushes out to Brill Brill Studio while a colour sweep runs left to right through it,
+//   each letter lighting up like the hover and fading back to black  3 beat  4 pushes back in to B B S
+// 5 image unfurls from centre  6 Information / Index slide in
+// 7 title slides out of the image's left edge, counter + Details out of its right edge
+const T=[];const at=(ms,f)=>T.push(setTimeout(f,ms));
+const bc=document.body.classList;
+// opens exactly like the hover: letters fade in left to right across the whole name
+const logoWords=[...logo.querySelectorAll('.w')];
+const logoLetters=[...logo.querySelectorAll('.h')];
+at(500, ()=>logo.classList.add('open'));        // 2
+// colour sweep: each letter takes its palette colour as it starts to fade in, keeps it until it is fully in,
+// then fades to black over 1s. Its own timers, so the sweep can finish after the intro hands over.
+const ST=[],sat=(ms,f)=>ST.push(setTimeout(f,ms)),HOLD=550;
+function sweep(units,delayOf,base){units.forEach((u,i)=>{const d=base+delayOf(u,i);
+  sat(d,()=>{u.style.transition='color 0s';u.style.color='var(--hc)'});
+  sat(d+HOLD,()=>{u.style.transition='color 1s';u.style.color=''});
+  sat(d+HOLD+1000,()=>{u.style.transition=''})})}
+{let k=0;const del=logoLetters.map(h=>{const tail=!!h.closest('.x');return 120+(tail?k++:k-1)*28});sweep(logoLetters,(u,i)=>del[i],500)}
+// landing text: same sweep, riding on each letter's fade-in (.12s + 28ms per letter; Index .08s behind)
+const wlUnits=sel=>[...document.querySelectorAll(sel)].map(w=>w.firstElementChild).filter(Boolean);
+const wlDelay=u=>{const w=u.parentNode;return 120+(+w.style.getPropertyValue('--o'))*28+(w.closest('#indexBtn')?80:0)};
+at(2600,()=>logo.classList.remove('open'));     // 4: once the name has settled back to black
+at(3300,()=>bc.remove("hide-image"));           // 5
+at(4350,()=>{bc.remove('hide-links');sweep(wlUnits('#nav .wl'),wlDelay,0)});            // 6
+at(4900,()=>{bc.remove('hide-bar');sweep(wlUnits('#ptitle .wl,#barrow .r .wl'),wlDelay,0)}); // 7
+at(5550,()=>finishIntro());
+function finishIntro(skip){
+  if(!loading)return;
+  T.forEach(clearTimeout);
+  logo.classList.remove('open');
+  if(skip){ST.forEach(clearTimeout);document.querySelectorAll('#nav .h,#barrow .wl>*').forEach(u=>u.style.transition=u.style.color='')}
+  bc.remove('hide-links','hide-image','hide-bar','intro');loading=false;startAntClock();
+}
+addEventListener("click",e=>{if(loading){finishIntro(true);e.stopPropagation()}},true);
+
+/* ================= ANTS: they come when you leave ================= */
+// Ants only move in while you're away: pointer out of the window, another tab or
+// app in front. Stay away long enough and they arrive; come back and they scatter.
+const q=new URLSearchParams(location.search);
+const ANT_DELAY=(location.hash==="#ants-fast"?5:q.has("ants")?+q.get("ants"):45)*1000; // seconds away before ants
+const antLayer=document.getElementById('ants');
+let ants=[],antsLive=false,isAway=false,awayAt=0,idleT=null,spawnT=null,mx=innerWidth/2,my=innerHeight/2;
+function startAntClock(){antsLive=true;if(isAway)armAnts()}
+function armAnts(){clearTimeout(idleT);if(antsLive&&!spawnT)idleT=setTimeout(spawnLoop,ANT_DELAY)}
+function stopAnts(){clearTimeout(idleT);clearTimeout(spawnT);idleT=spawnT=null}
+function spawnLoop(){
+  if(ants.filter(a=>!a.flee).length<90)spawnAnt();
+  // they come slowly at first, then faster
+  spawnT=setTimeout(spawnLoop,Math.max(250,2200-ants.length*60));
+}
+function spawnAnt(){
+  const el=document.createElement('div');el.className='ant';
+  const img=new Image();img.src='img/ant.png';img.alt='';el.append(img);
+  const size=19+Math.random()*3.5;el.style.width=el.style.height=size+'px';el.style.margin=`${-size/2}px 0 0 ${-size/2}px`;
+  // half fade in where they are, half walk in from an edge
+  const e=Math.random()<.5?-1:Math.floor(Math.random()*4),W=innerWidth,Hh=innerHeight;
+  const a={el,x:e===1?W+40:e===3?-40:Math.random()*W,y:e===0?-40:e===2?Hh+40:Math.random()*Hh,
+    h:0,speed:18+Math.random()*26,pause:0,turn:0,flee:false,life:0};
+  a.h=Math.atan2(Hh/2+(Math.random()-.5)*Hh*.8-a.y,W/2+(Math.random()-.5)*W*.8-a.x);
+  antLayer.append(el);requestAnimationFrame(()=>el.classList.add('in'));ants.push(a);
+}
+// the mouse is back: everyone runs for the nearest way out, away from the cursor
+function scatter(){
+  ants.forEach(a=>{
+    if(a.flee)return;
+    a.flee=true;a.pause=0;a.life=0;
+    const W=innerWidth,Hh=innerHeight;
+    const away=Math.atan2(a.y-my,a.x-mx);
+    const edge=[[a.x,Math.PI],[W-a.x,0],[a.y,-Math.PI/2],[Hh-a.y,Math.PI/2]].sort((p,r)=>p[0]-r[0])[0][1];
+    // blend "away from the mouse" with "toward the closest edge"
+    a.h=Math.atan2(Math.sin(away)+Math.sin(edge)*1.2,Math.cos(away)+Math.cos(edge)*1.2)+(Math.random()-.5)*.5;
+    a.speed=520+Math.random()*420;
+    a.el.style.transition='opacity .9s .5s';a.el.classList.remove('in');
+  });
+}
+function leave(){if(isAway)return;isAway=true;awayAt=Date.now();armAnts()}
+function back(e){
+  if(e&&e.clientX!=null){mx=e.clientX;my=e.clientY}
+  if(!isAway&&!ants.some(a=>!a.flee))return;
+  isAway=false;stopAnts();
+  if(ants.some(a=>!a.flee))scatter();
+}
+// leaving: the pointer exits the window, or the page loses focus / goes to the background
+addEventListener('mouseout',e=>{if(!e.relatedTarget)leave()});
+addEventListener('blur',leave);
+// coming back: the mouse moves over the page again (or any input)
+['mousemove','mouseover','mousedown','wheel','keydown','touchstart'].forEach(t=>addEventListener(t,back,{passive:true,capture:true}));
+// timers sleep in background tabs, so on return show the crowd that would have gathered
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){leave();return}
+  if(!antsLive||!isAway)return;
+  const gone=Date.now()-awayAt;
+  if(gone>=ANT_DELAY){
+    const want=Math.min(60,8+Math.floor((gone-ANT_DELAY)/1500));
+    while(ants.filter(a=>!a.flee).length<want){spawnAnt();const a=ants[ants.length-1];a.x=Math.random()*innerWidth;a.y=Math.random()*innerHeight}
+    if(!spawnT){clearTimeout(idleT);spawnLoop()}
+  }
+});
+let lastT=performance.now();
+function antFrame(t){
+  const dt=Math.min(.05,(t-lastT)/1000);lastT=t;
+  const W=innerWidth,Hh=innerHeight;
+  ants.forEach(a=>{
+    if(a.flee){
+      a.life+=dt;a.x+=Math.cos(a.h)*a.speed*dt;a.y+=Math.sin(a.h)*a.speed*dt;
+    }else if(a.pause>0){a.pause-=dt;}
+    else{
+      a.turn+=(Math.random()-.5)*4*dt; a.turn*=.96; a.h+=a.turn;
+      // keep them mostly on screen
+      if(a.x<20&&Math.cos(a.h)<0||a.x>W-20&&Math.cos(a.h)>0)a.h=Math.PI-a.h;
+      if(a.y<20&&Math.sin(a.h)<0||a.y>Hh-20&&Math.sin(a.h)>0)a.h=-a.h;
+      a.x+=Math.cos(a.h)*a.speed*dt; a.y+=Math.sin(a.h)*a.speed*dt;
+      if(Math.random()<.004)a.pause=.4+Math.random()*1.6;
+    }
+    // sprite faces "up"; legs wobble faster when running
+    const wob=a.pause>0?0:Math.sin(t/(a.flee?25:70)+a.speed)*(a.flee?8:4);
+    a.el.style.transform=`translate(${a.x}px,${a.y}px) rotate(${a.h*180/Math.PI+90+wob}deg)`;
+  });
+  // clear out the ones that have left
+  ants=ants.filter(a=>{
+    const gone=a.flee&&(a.life>1.6||a.x<-120||a.x>W+120||a.y<-120||a.y>Hh+120);
+    if(gone)a.el.remove();return !gone});
+  requestAnimationFrame(antFrame);
+}
+requestAnimationFrame(antFrame);
+
+/* go */
+layout();go(0);
+// landing letter wrappers (the title and counter are rebuilt on the next slide change, after the intro)
+function wrapLetters(units,leftFirst){units.forEach((u,k)=>{const w=document.createElement('span');w.className='wl';
+  w.style.setProperty('--o',leftFirst?k:units.length-1-k);u.replaceWith(w);w.append(u)})}
+document.querySelectorAll('.navlink .mt').forEach(mt=>wrapLetters([...mt.children].filter(c=>c.classList.contains('h')),true));
+wrapLetters([...document.querySelectorAll('#ptitle .h')],true);
+{const cnt=document.getElementById('count');cnt.innerHTML=[...cnt.textContent].map((c,k)=>'<span style="--hc:'+HC[k%3]+'">'+(c===' '?'&nbsp;':c)+'</span>').join('');
+ wrapLetters([...cnt.children,...[...document.querySelector('#barrow .r .mt').children].filter(c=>c.classList.contains('h'))],true)}
+</script>
+</body>
+</html>
